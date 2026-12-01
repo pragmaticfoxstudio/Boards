@@ -420,7 +420,8 @@ function render() {
 
   const topbar = $('#topbar');
   topbar.classList.toggle('on-board', !!board);
-  document.body.style.background = board ? board.bg : 'var(--surface)';
+  document.body.style.background = board ? board.bg : '';
+  document.body.classList.toggle('on-home', !board);
   document.body.classList.toggle('labels-expanded', !!state.prefs.labelsExpanded);
   document.title = board ? `${board.title} | Boards` : 'Boards';
 
