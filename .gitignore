@@ -1,0 +1,13 @@
+# Build output (the installer is published as a GitHub Release asset)
+Boards.app/
+dist/
+
+# Dependencies and tool state
+node_modules/
+.wrangler/
+.dev.vars
+
+# Local self-hosted sync server data (database + secret key)
+integrations/sync-server/data/
+
+.DS_Store

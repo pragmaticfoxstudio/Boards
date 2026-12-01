@@ -1,0 +1,20 @@
+{
+  "name": "boards",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A Trello-style kanban app for macOS. Runs locally; optional sync through your own server. Zero dependencies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "stop": "lsof -ti tcp:${BOARDS_PORT:-4747} -sTCP:LISTEN | xargs kill 2>/dev/null; echo stopped",
+    "make-app": "bash scripts/make-app.sh",
+    "make-app:dev": "bash scripts/make-app.sh --dev --install",
+    "dist": "bash scripts/make-app.sh --zip",
+    "sync-server": "node --disable-warning=ExperimentalWarning integrations/sync-server/node-server.mjs",
+    "test": "node test/sync.test.mjs",
+    "release": "bash scripts/make-app.sh --sign"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

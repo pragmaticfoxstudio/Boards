@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node --disable-warning=ExperimentalWarning node-server.mjs", "deploy": "npx wrangler@latest deploy" }
+}

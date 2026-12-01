@@ -1,0 +1,11 @@
+// Cloudflare config for the Boards Sync Server.
+// Deploy:  npx wrangler@latest deploy      (creates the D1 database automatically)
+// Key:     npx wrangler@latest secret put BOARDS_KEY
+{
+  "name": "boards-sync",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "boards-sync" }
+  ]
+}
