@@ -11,10 +11,14 @@
 #   --zip         also make dist/Boards-<version>-mac-<arch>.zip to share
 #   --dev         don't bundle: the app runs this project folder with your own
 #                 Node, so code changes show up after ⌘R (for developing Boards)
-#   --node PATH   bundle this node binary instead of the one on PATH (e.g. a
-#                 universal arm64+x86_64 build, so the app also runs on Intel Macs)
+#   --universal   build for both Apple silicon and Intel Macs. Downloads the
+#                 official nodejs.org build of the same Node version for the other
+#                 architecture (checked against nodejs.org's SHA-256 list, cached in
+#                 ~/Library/Caches/Boards-build) and merges the two.
+#   --node PATH   bundle this node binary instead of the one on PATH
 #   --sign        sign with your Developer ID, notarize with Apple and staple,
-#                 so people can open it without any security prompt (implies --zip).
+#                 so people can open it without any security prompt (implies --zip
+#                 and --universal).
 #                 BOARDS_SIGN_ID       signing identity (default: first "Developer ID Application")
 #                 BOARDS_NOTARY_PROFILE notarytool keychain profile (default: ACNOTARY);
 #                 create one with: xcrun notarytool store-credentials
@@ -22,13 +26,14 @@ set -euo pipefail
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$PROJECT/Boards.app"
 VERSION="$(node -p "require('$PROJECT/package.json').version" 2>/dev/null || echo 1.0.0)"
-INSTALL=0; ZIP=0; DEV=0; SIGN=0; NODE_BIN=""
+INSTALL=0; ZIP=0; DEV=0; SIGN=0; UNIVERSAL=0; NODE_BIN=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --install) INSTALL=1 ;;
     --zip) ZIP=1 ;;
     --dev) DEV=1 ;;
-    --sign) SIGN=1; ZIP=1 ;;
+    --sign) SIGN=1; ZIP=1; UNIVERSAL=1 ;;
+    --universal) UNIVERSAL=1 ;;
     --node) NODE_BIN="$2"; shift ;;
     *) echo "unknown option: $1"; exit 1 ;;
   esac
@@ -48,6 +53,36 @@ NODE_BIN="$(cd "$(dirname "$NODE_BIN")" && pwd -P)/$(basename "$NODE_BIN")"
 NODE_BIN="$(readlink -f "$NODE_BIN" 2>/dev/null || echo "$NODE_BIN")"
 NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
 [ "$NODE_MAJOR" -ge 18 ] || { echo "Node 18+ is required (found $("$NODE_BIN" -v))"; exit 1; }
+
+# ---- universal Node: add the missing architecture from nodejs.org
+if [ "$UNIVERSAL" = 1 ] && [ "$DEV" = 0 ]; then
+  NODE_V="$("$NODE_BIN" -v)"
+  HAVE="$(lipo -archs "$NODE_BIN")"
+  if ! { [[ " $HAVE " == *" arm64 "* ]] && [[ " $HAVE " == *" x86_64 "* ]]; }; then
+    case "$HAVE" in
+      arm64) NEED=x64 ;;
+      x86_64) NEED=arm64 ;;
+      *) echo "unexpected node architectures: $HAVE"; exit 1 ;;
+    esac
+    CACHE="$HOME/Library/Caches/Boards-build/node-$NODE_V"
+    TARBALL="node-$NODE_V-darwin-$NEED.tar.gz"
+    mkdir -p "$CACHE"
+    if [ ! -x "$CACHE/node-$NEED" ]; then
+      echo "downloading $TARBALL from nodejs.org…"
+      curl -fsSL "https://nodejs.org/dist/$NODE_V/SHASUMS256.txt" -o "$CACHE/SHASUMS256.txt"
+      curl -fSL --progress-bar "https://nodejs.org/dist/$NODE_V/$TARBALL" -o "$CACHE/$TARBALL"
+      WANT="$(awk -v f="$TARBALL" '$2 == f {print $1}' "$CACHE/SHASUMS256.txt")"
+      GOT="$(shasum -a 256 "$CACHE/$TARBALL" | cut -d' ' -f1)"
+      [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] || { echo "checksum mismatch for $TARBALL — not using it"; rm -f "$CACHE/$TARBALL"; exit 1; }
+      echo "checksum ok ($GOT)"
+      tar -xzf "$CACHE/$TARBALL" -C "$CACHE" "node-$NODE_V-darwin-$NEED/bin/node"
+      mv "$CACHE/node-$NODE_V-darwin-$NEED/bin/node" "$CACHE/node-$NEED"
+      rm -rf "$CACHE/node-$NODE_V-darwin-$NEED" "$CACHE/$TARBALL"
+    fi
+    lipo -create "$NODE_BIN" "$CACHE/node-$NEED" -output "$CACHE/node-universal"
+    NODE_BIN="$CACHE/node-universal"
+  fi
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -94,7 +129,17 @@ fi
 
 if xcrun --sdk macosx --find swiftc >/dev/null 2>&1; then
   echo "building native app…"
-  xcrun --sdk macosx swiftc -O -swift-version 5 "$PROJECT/mac/main.swift" -o "$APP/Contents/MacOS/Boards"
+  if [ "$UNIVERSAL" = 1 ]; then
+    SWIFT_TMP="$(mktemp -d)"
+    for A in arm64 x86_64; do
+      xcrun --sdk macosx swiftc -O -swift-version 5 -target "$A-apple-macos12.0" "$PROJECT/mac/main.swift" -o "$SWIFT_TMP/Boards-$A"
+    done
+    lipo -create "$SWIFT_TMP/Boards-arm64" "$SWIFT_TMP/Boards-x86_64" -output "$APP/Contents/MacOS/Boards"
+    rm -rf "$SWIFT_TMP"
+  else
+    xcrun --sdk macosx swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos12.0" "$PROJECT/mac/main.swift" -o "$APP/Contents/MacOS/Boards"
+  fi
+  echo "app binary: $(lipo -archs "$APP/Contents/MacOS/Boards")"
 else
   [ "$DEV" = 1 ] || { echo "The Swift compiler is needed to build the shareable app. Install it with: xcode-select --install"; exit 1; }
   echo "swiftc not found — building Chrome app-mode launcher instead"
@@ -174,6 +219,7 @@ fi
 if [ "$ZIP" = 1 ]; then
   [ "$DEV" = 0 ] || { echo "--zip needs a bundled build (drop --dev)"; exit 1; }
   ARCH="$(lipo -archs "$APP/Contents/Resources/node/node" 2>/dev/null | tr ' ' '+' || uname -m)"
+  case "$ARCH" in *arm64*x86_64*|*x86_64*arm64*) ARCH=universal ;; esac
   mkdir -p "$PROJECT/dist"
   OUT="$PROJECT/dist/Boards-$VERSION-mac-$ARCH.zip"
   rm -f "$OUT"

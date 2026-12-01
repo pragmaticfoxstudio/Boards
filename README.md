@@ -4,7 +4,7 @@ A Trello-style kanban app for the Mac. Everything runs locally, with no accounts
 
 ## Download
 
-Get **Boards-…-mac-arm64.zip** from the [latest release](https://github.com/pragmaticfoxstudio/Boards/releases/latest) (under **Assets**). Unzip it and drag **Boards** to Applications. It's signed and notarized, needs macOS 12 or later on Apple silicon, and nothing else needs to be installed.
+Get **Boards-…-mac-universal.zip** from the [latest release](https://github.com/pragmaticfoxstudio/Boards/releases/latest) (under **Assets**). Unzip it and drag **Boards** to Applications. It's signed and notarized, runs on both Apple silicon and Intel Macs with macOS 12 or later, and nothing else needs to be installed.
 
 ## Sync & report inbox
 
