@@ -6,26 +6,6 @@ A Trello-style kanban app for the Mac. Everything runs locally, with no accounts
 
 Get **Boards-…-mac-arm64.zip** from the [latest release](https://github.com/pragmaticfoxstudio/Boards/releases/latest) (under **Assets**). Unzip it and drag **Boards** to Applications. It's signed and notarized, needs macOS 12 or later on Apple silicon, and nothing else needs to be installed.
 
-## Giving Boards to someone
-
-```bash
-npm run release
-```
-
-This builds a self-contained `Boards.app`, signs it with your Developer ID, notarizes it with Apple and staples the ticket. The result is `dist/Boards-<version>-mac-arm64.zip` (about 37 MB). Inside the app are the server, the UI, the sync server kit and a copy of Node. The other person needs nothing installed and sees no security warning. No paths or details from your Mac are included.
-
-- Signing uses the first "Developer ID Application" certificate in your keychain. Set `BOARDS_SIGN_ID` to use a different one.
-- Notarizing uses the notarytool keychain profile `ACNOTARY`. Set `BOARDS_NOTARY_PROFILE` to use another, or create one with `xcrun notarytool store-credentials`.
-- The bundled Node is re-signed with the JIT entitlements in [mac/node.entitlements](mac/node.entitlements). V8 needs them under the hardened runtime.
-- `npm run dist` makes an unsigned zip instead. People who open it must approve it once: right-click → Open, or **Privacy & Security → Open Anyway**.
-
-What to tell them:
-
-1. Unzip it and drag **Boards** to Applications.
-2. To share boards with you, send them an invite code (**Sync & inbox → Copy invite code**). They paste it into **Sync & inbox → Join**.
-
-The build bundles the Node on your PATH, which is arm64 (Apple silicon). For Intel Macs too, make a universal Node and bundle it: `lipo -create node-arm64 node-x64 -output node-universal`, then `bash scripts/make-app.sh --sign --node ./node-universal`.
-
 ## Sync & report inbox
 
 Open **Sync & inbox** from the home sidebar, **Board menu**, or **Boards → Sync & Inbox…** (⌘,).
@@ -34,17 +14,6 @@ Open **Sync & inbox** from the home sidebar, **Board menu**, or **Boards → Syn
 - **Collect reports:** bug reports and feature requests that your apps and website send to the server become cards on each app's own board (the board named after the app, in its Bug Requests / Feature Requests lists). Reports from apps without a board go to a **Support Inbox** board.
 
 Setting up a server: **Sync & inbox → Show server kit** opens the kit in Finder. Its guides are [integrations/sync-server/SETUP.md](integrations/sync-server/SETUP.md) (Cloudflare, self-hosted, Docker) and [integrations/google-sheets/SETUP.md](integrations/google-sheets/SETUP.md). The kit runs on its own: copy the `sync-server` folder anywhere, then deploy it or run it.
-
-## Developing
-
-- `npm start`: run in a browser at http://127.0.0.1:4747. Stop it with `npm run stop`.
-- `npm run make-app:dev`: build and install a **dev** app that runs this folder with your own Node. Code changes show up with ⌘R; the server only needs restarting after server-side changes (quit and reopen).
-- `npm run make-app -- --install`: build and install the self-contained app (ad-hoc signed). Rebuild after each change. Add `--sign` for a notarized build.
-- `npm test`: end-to-end sync test. It starts a sync server and two Boards servers ("two Macs") and checks that concurrent edits merge.
-- `npm run sync-server`: run the sync server locally (port 8787) for testing. `node integrations/google-sheets/dev-mock.js` runs the Google script against a fake sheet.
-- **View → Reload** (⌘R) reloads the UI. Right-click → **Inspect Element** opens Safari's developer tools.
-
-Building the app needs Xcode or the Command Line Tools (`xcode-select --install`).
 
 ## Data
 
