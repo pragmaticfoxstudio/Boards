@@ -156,7 +156,7 @@ function newLabelSet() {
 function newCard(title) {
   return {
     id: uid(), title, description: '', labels: [], checklists: [], due: null, dueComplete: false,
-    cover: null, starred: false, archived: false, activity: [], createdAt: now(),
+    cover: null, starred: false, archived: false, activity: [], attachments: [], createdAt: now(),
   };
 }
 function newBoard(title, bg) {
@@ -211,6 +211,7 @@ function normalize(s) {
         c.checklists = c.checklists || [];
         c.activity = c.activity || [];
         c.description = c.description || '';
+        c.attachments = c.attachments || [];
       }
     }
   }
@@ -448,6 +449,9 @@ function copyCardData(card, { keepChecklists = true, keepLabels = true, keepComm
   c.archived = false;
   c.checklists = keepChecklists ? c.checklists.map(cl => ({ ...cl, id: uid(), items: cl.items.map(i => ({ ...i, id: uid() })) })) : [];
   if (!keepLabels) c.labels = [];
+  const attIds = {};
+  c.attachments = (c.attachments || []).map(a => { const id = uid(); attIds[a.id] = id; return { ...a, id }; });
+  c.coverAttachment = attIds[c.coverAttachment] || null;
   c.activity = keepComments ? c.activity.filter(a => a.type === 'comment').map(a => ({ ...a, id: uid() })) : [];
   delete c.reportId;
   return c;
@@ -658,6 +662,7 @@ function badgesHTML(card) {
   if (card.description.trim()) b += `<span class="badge" title="This card has a description.">${icon('desc', 14)}</span>`;
   const comments = card.activity.filter(a => a.type === 'comment').length;
   if (comments) b += `<span class="badge" title="Comments">${icon('comment', 14)} ${comments}</span>`;
+  b += attachmentBadgeHTML(card);
   const { total, done } = checklistStats(card);
   if (total) b += `<span class="badge checklist ${done === total ? 'complete' : ''}" title="Checklist items">${icon('checklist', 14)} ${done}/${total}</span>`;
   return b;
@@ -665,8 +670,10 @@ function badgesHTML(card) {
 
 function cardHTML(board, card) {
   const labels = cardLabels(board, card);
-  return `<div class="card ${card.cover ? 'has-cover' : ''}" draggable="true" data-action="open-card" data-card-id="${card.id}">
-    ${card.cover ? `<div class="card-cover" style="background:${esc(card.cover)}"></div>` : ''}
+  const img = coverImage(card);
+  return `<div class="card ${card.cover || img ? 'has-cover' : ''} ${img ? 'has-image' : ''}" draggable="true" data-action="open-card" data-card-id="${card.id}">
+    ${img ? `<div class="card-cover image"><img src="${img}" alt="" loading="lazy" draggable="false"></div>`
+      : card.cover ? `<div class="card-cover" style="background:${esc(card.cover)}"></div>` : ''}
     <div class="card-body">
       ${labels.length ? `<div class="card-labels">${labels.map(l => `<span class="card-label" data-action="toggle-label-text" style="background:${l.color};color:${textOn(l.color)}" title="${esc(l.name || '')}">${esc(l.name)}</span>`).join('')}</div>` : ''}
       <div class="card-title">${esc(card.title)}</div>
@@ -792,7 +799,8 @@ function modalHTML(board, { list, card }) {
   return `<div class="modal-overlay" data-action="close-modal-bg">
     <div class="card-modal" role="dialog" aria-label="${esc(card.title)}">
       <button class="icon-btn modal-close" data-action="close-modal" title="Close">${icon('x', 20)}</button>
-      ${card.cover ? `<div class="cm-cover" style="background:${esc(card.cover)}"><button class="btn" data-action="card-cover">${icon('cover')} Cover</button></div>` : ''}
+      ${coverImage(card) ? `<div class="cm-cover image"><img src="${coverImage(card)}" alt=""><button class="btn" data-action="card-cover">${icon('cover')} Cover</button></div>`
+        : card.cover ? `<div class="cm-cover" style="background:${esc(card.cover)}"><button class="btn" data-action="card-cover">${icon('cover')} Cover</button></div>` : ''}
       ${card.archived ? `<div class="cm-archived">${icon('archive', 20)} This card is archived.</div>` : ''}
       <div class="cm-header">
         <span class="cm-icon">${icon('card', 20)}</span>
@@ -810,6 +818,7 @@ function modalHTML(board, { list, card }) {
               ${ui.descDraft === null && card.description.trim() ? `<button class="btn" data-action="edit-desc">Edit</button>` : ''}</div>
             <div class="cm-section-body">${desc}</div>
           </section>
+          ${attachmentsSectionHTML(card)}
           ${checklists}
           <section class="cm-section">
             <div class="cm-section-head"><span class="cm-icon">${icon('activity', 20)}</span><h3>Activity</h3>
@@ -828,6 +837,7 @@ function modalHTML(board, { list, card }) {
           <button class="cm-sidebar-btn" data-action="card-labels">${icon('tag')} Labels</button>
           <button class="cm-sidebar-btn" data-action="card-checklist">${icon('checklist')} Checklist</button>
           <button class="cm-sidebar-btn" data-action="card-dates">${icon('clock')} Dates</button>
+          <button class="cm-sidebar-btn" data-action="card-attach">${icon('clip')} Attachment</button>
           <button class="cm-sidebar-btn" data-action="card-cover">${icon('cover')} Cover</button>
           <button class="cm-sidebar-btn ${card.starred ? 'on' : ''}" data-action="card-star">${icon('star', 16, card.starred ? 'filled' : '')} ${card.starred ? 'Starred' : 'Star'}</button>
           <div class="cm-sidebar-gap"></div>
@@ -921,6 +931,7 @@ function toast(msg, undo, label = 'Undo') {
   if (undo) el.querySelector('button').onclick = () => { undo(); el.remove(); };
   $('#toast-root').appendChild(el);
   setTimeout(() => el.remove(), 6000);
+  return el;
 }
 
 function boardRowsHTML(boards) {
@@ -1115,10 +1126,11 @@ function popCover(anchor, card) {
       <div class="color-grid">${LABEL_COLORS.slice(0, 20).map(c => `<button class="color-swatch ${c === card.cover ? 'selected' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
       <h4 class="pop-subtitle">Gradients</h4>
       <div class="bg-grid">${BG_GRADIENTS.map(g => `<button class="bg-swatch ${g === card.cover ? 'selected' : ''}" data-c="${esc(g)}" style="background:${esc(g)};height:32px"></button>`).join('')}</div>
-      ${card.cover ? `<div class="row"><button class="btn btn-block" data-f="remove">Remove cover</button></div>` : ''}`;
-    body.querySelectorAll('[data-c]').forEach(s => s.onclick = () => { commit(() => { card.cover = s.dataset.c; }); api.refresh(); });
+      ${card.cover || card.coverAttachment ? `<div class="row"><button class="btn btn-block" data-f="remove">Remove cover</button></div>` : ''}
+      ${card.attachments?.some(a => a.kind === 'file' && /\.(png|jpe?g|gif|webp)$/i.test(a.file)) ? '<p class="md-hint" style="margin-top:8px">To use an attached image, choose “Make cover” under Attachments.</p>' : ''}`;
+    body.querySelectorAll('[data-c]').forEach(s => s.onclick = () => { commit(() => { card.cover = s.dataset.c; card.coverAttachment = null; }); api.refresh(); });
     const rm = body.querySelector('[data-f=remove]');
-    if (rm) rm.onclick = () => { commit(() => { card.cover = null; }); api.refresh(); };
+    if (rm) rm.onclick = () => { commit(() => { card.cover = null; card.coverAttachment = null; }); api.refresh(); };
   }, { key: 'cover-' + card.id });
 }
 

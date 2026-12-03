@@ -11,6 +11,7 @@ const createRemote = require('./lib/remote');
 const createInbox = require('./lib/inbox');
 const createStore = require('./lib/store');
 const createSync = require('./lib/sync');
+const createAttachments = require('./lib/attachments');
 const { execFile } = require('child_process');
 
 const PORT = Number(process.env.BOARDS_PORT || 4747);
@@ -29,6 +30,8 @@ const store = createStore(DATA_DIR);
 const remote = createRemote(DATA_DIR);
 const inbox = createInbox(remote);
 const sync = createSync({ dataDir: DATA_DIR, remote, store });
+const attachments = createAttachments(DATA_DIR);
+try { attachments.prune(store.get().state); } catch (err) { console.error('attachment cleanup:', err.message); }
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -126,6 +129,32 @@ async function handleRemote(req, res, pathname) {
   }
 }
 
+// Attachments: upload (POST /api/attachments?name=…, raw body), list the files
+// on this Mac, view or download one, and open it in its app or in Finder.
+async function handleAttachments(req, res, pathname) {
+  const q = new URL(req.url, 'http://x').searchParams;
+  const name = decodeURIComponent(pathname.slice('/api/attachments/'.length));
+  try {
+    if (pathname === '/api/attachments' && req.method === 'POST') {
+      const saved = await attachments.save(req, q.get('name'));
+      return send(res, 200, { ok: true, ...saved });
+    }
+    if (pathname === '/api/attachments' && req.method === 'GET') {
+      return send(res, 200, { ok: true, files: attachments.present() });
+    }
+    if (req.method === 'GET') {
+      return attachments.serve(res, name, { download: q.has('download'), filename: q.get('filename') || '' });
+    }
+    if (req.method === 'POST' && (q.get('do') === 'open' || q.get('do') === 'reveal')) {
+      const ok = attachments.open(name, { reveal: q.get('do') === 'reveal', filename: q.get('filename') || '' });
+      return send(res, ok ? 200 : 404, ok ? { ok: true } : { ok: false, error: 'not on this Mac' });
+    }
+    send(res, 404, { ok: false, error: 'not found' });
+  } catch (err) {
+    if (!res.headersSent) send(res, 400, { ok: false, error: err.message });
+  }
+}
+
 function serveStatic(req, res) {
   let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (urlPath === '/' || !path.extname(urlPath)) urlPath = '/index.html';
@@ -151,6 +180,8 @@ const server = http.createServer((req, res) => {
 
   if (pathname === '/api/health') return send(res, 200, { ok: true, app: 'boards' });
   if (pathname.startsWith('/api/inbox/') || pathname.startsWith('/api/sync/')) return void handleRemote(req, res, pathname);
+
+  if (pathname.startsWith('/api/attachments')) return void handleAttachments(req, res, pathname);
 
   if (pathname === '/api/state' && req.method === 'GET') {
     const { state, rev } = store.get();

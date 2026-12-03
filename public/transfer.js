@@ -80,6 +80,9 @@ function exportMarkdown(board) {
       if (c.due) extra.push(`due ${fmtDate(c.due, true)}${c.dueComplete ? ' ✓' : ''}`);
       out.push(`- [${c.dueComplete ? 'x' : ' '}] **${c.title}**${extra.length ? ' — ' + extra.join(' · ') : ''}`);
       if (c.description) out.push(...c.description.split('\n').map(line => `  ${line}`.trimEnd()));
+      for (const a of c.attachments || []) {
+        out.push(a.kind === 'link' ? `  - 🔗 [${a.name || a.url}](${a.url})` : `  - 📎 ${a.name}`);
+      }
       for (const cl of c.checklists) {
         out.push(`  - ${cl.title}`);
         for (const it of cl.items) out.push(`    - [${it.done ? 'x' : ' '}] ${it.text}`);
@@ -197,6 +200,10 @@ function boardFromTrello(j) {
       const who = a.memberCreator?.fullName;
       return { id: uid(), type: 'comment', text: who ? `**${who}:** ${a.data.text}` : a.data.text, at: a.date || now() };
     });
+    // Trello attachments come in as links (Trello-hosted files need a Trello login)
+    card.attachments = (c.attachments || []).filter(a => /^https?:/i.test(a.url || '')).map(a => ({
+      id: uid(), kind: 'link', name: a.name || a.url, url: a.url, size: a.bytes || 0, file: '', addedAt: a.date || now(),
+    }));
     card.activity.push({ id: uid(), type: 'event', text: 'imported this card from Trello', at: now() });
     list.cards.push(card);
   }

@@ -643,3 +643,32 @@ body.on-home .save-status { color: #8c9bab; }
   font: 500 12px/18px -apple-system, BlinkMacSystemFont, sans-serif; background: var(--neutral); box-shadow: inset 0 -1px 0 var(--border); color: var(--text);
 }
 .kb-or { display: inline-block; width: 6px; }
+
+/* ---------- Attachments ---------- */
+.card-cover.image { height: auto; max-height: 220px; overflow: hidden; background: var(--neutral); }
+.card-cover.image img { display: block; width: 100%; max-height: 220px; object-fit: cover; }
+.card.has-image .card-edit { top: 4px; }
+.cm-cover.image { position: relative; height: 160px; padding: 0; background: var(--neutral); overflow: hidden; }
+.cm-cover.image img { width: 100%; height: 100%; object-fit: contain; }
+.cm-cover.image .btn { position: absolute; right: 56px; bottom: 8px; }
+.att-list { display: flex; flex-direction: column; gap: 8px; }
+.att-row { display: flex; gap: 12px; align-items: flex-start; }
+.att-thumb {
+  flex: none; width: 112px; height: 80px; border: 0; border-radius: 4px; padding: 0; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: var(--neutral); color: var(--text-subtle); text-decoration: none;
+}
+.att-thumb:hover:not(:disabled) { background: var(--neutral-hover); }
+.att-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.att-ext { font-weight: 700; font-size: 16px; color: var(--text-subtlest); }
+.att-info { min-width: 0; flex: 1; padding-top: 4px; }
+.att-name {
+  display: block; max-width: 100%; border: 0; background: none; padding: 0; text-align: left;
+  font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere;
+}
+button.att-name:hover, a.att-name:hover { text-decoration: underline; }
+.att-meta { font-size: 12px; color: var(--text-subtlest); margin-top: 2px; }
+.att-links { font-size: 12px; color: var(--text-subtle); margin-top: 4px; }
+.att-links button, .att-links a { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; font-size: 12px; }
+.att-row.elsewhere .att-thumb { opacity: .6; cursor: default; }
+.card.file-drop { box-shadow: inset 0 0 0 2px var(--blue), var(--card-shadow); background: var(--selected-bg); }
+.card-modal.file-drop { outline: 3px dashed var(--blue); outline-offset: -6px; }
