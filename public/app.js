@@ -525,6 +525,7 @@ function render() {
 }
 
 function afterBoardRender() {
+  if (typeof applyCardSelection === 'function') applyCardSelection(); // keys.js
   const comp = $('.composer-input');
   if (comp) { comp.value = ui.composerDraft; autosize(comp); comp.focus(); comp.scrollIntoView({ block: 'nearest' }); }
   const al = $('.add-list-input');

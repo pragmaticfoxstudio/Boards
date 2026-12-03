@@ -293,7 +293,8 @@ body.on-home .save-status { color: #8c9bab; }
   position: relative; background: var(--card-bg); border-radius: 8px; box-shadow: var(--card-shadow);
   cursor: pointer; flex: none; overflow: hidden;
 }
-.card:hover { box-shadow: inset 0 0 0 2px var(--focus), var(--card-shadow); }
+.card:hover, .card.kb-selected { box-shadow: inset 0 0 0 2px var(--focus), var(--card-shadow); }
+.card.kb-selected .card-edit { display: flex; }
 .card.is-dragging { display: none; }
 .card.archived-preview { opacity: .6; }
 .card-cover { height: 36px; }
@@ -623,3 +624,22 @@ body.on-home .save-status { color: #8c9bab; }
 .sync-choice { padding: 10px; margin-bottom: 8px; border-radius: 6px; background: var(--neutral); display: flex; flex-direction: column; gap: 4px; }
 .sync-choice p { margin: 0 0 6px; }
 .sync-choice small { color: var(--text-subtle); font-size: 12px; margin-bottom: 6px; }
+
+/* ---------- Keyboard shortcuts help ---------- */
+.kb-help-overlay {
+  position: fixed; inset: 0; z-index: 2000; background: #00000094;
+  display: flex; align-items: flex-start; justify-content: center; padding: 64px 16px; overflow-y: auto;
+}
+.kb-help { width: 760px; max-width: 100%; background: var(--pop-bg); color: var(--text); border-radius: 12px; box-shadow: var(--pop-shadow); padding: 16px 24px 24px; }
+.kb-help-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.kb-help-head h2 { font-size: 18px; }
+.kb-help-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 32px; }
+.kb-help h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-subtlest); margin: 12px 0 6px; }
+.kb-help dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; }
+.kb-help dt { white-space: nowrap; }
+.kb-help dd { margin: 0; color: var(--text-subtle); }
+.kb-help kbd {
+  display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 3px; border-radius: 4px; text-align: center;
+  font: 500 12px/18px -apple-system, BlinkMacSystemFont, sans-serif; background: var(--neutral); box-shadow: inset 0 -1px 0 var(--border); color: var(--text);
+}
+.kb-or { display: inline-block; width: 6px; }

@@ -42,11 +42,23 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 
 ## Keyboard
 
+Press `?` (or **Help → Keyboard Shortcuts**, ⌘/) to see these in the app. Card shortcuts act on the card under the pointer or the one picked with the arrow keys; with a card open, they act on that card.
+
 | Key | Action |
 | --- | --- |
+| `↑` `↓` `←` `→` (`j` `k`) | Select a card |
+| `Enter` | Open the selected card |
+| `e` | Quick edit |
+| `l` / `d` / `m` | Labels / due date / move |
+| `Space` | Mark the due date complete or not |
+| `s` | Star or unstar |
+| `⇧↑` `⇧↓` | Move the card up or down in its list |
+| `,` `.` | Move the card to the previous / next list |
+| `c` | Archive |
+| `n` | New card (in the selected card's list, else the first list) |
+| `f` | Filters |
 | `/` | Search |
-| `n` | New card in the first list |
-| `Esc` | Close popover / quick edit / card |
+| `Esc` | Close popover / quick edit / card, or clear the selection |
 | `Enter` | Save title, add card/list/item |
 | `⌘ Enter` | Save description or comment |
 | `⌘ Z` / `⌘ ⇧ Z` | Undo / redo board changes (including deletes) |
@@ -59,6 +71,6 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 - `lib/sync.js`: board sync with the server; `lib/merge.js`: the three-way merge
 - `lib/remote.js`: connection settings and the server protocol; `lib/inbox.js`: the report inbox
 - `integrations/`: the server kit (`sync-server/` for Cloudflare and self-hosting, `google-sheets/`, `send-report.js` for apps)
-- `public/`: the app (`index.html`, `styles.css`, `app.js`, `transfer.js` for export & import, `icon.svg`)
+- `public/`: the app (`index.html`, `styles.css`, `app.js`, `transfer.js` for export & import, `keys.js` for keyboard shortcuts, `icon.svg`)
 - `mac/main.swift`: the native Mac shell; `scripts/make-app.sh` builds `Boards.app`
 - `test/sync.test.mjs`: end-to-end sync test

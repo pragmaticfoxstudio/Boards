@@ -293,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         applyAppearance(mode)
     }
 
+    @objc func showShortcuts(_ sender: Any?) { webView.evaluateJavaScript("window.showShortcuts && showShortcuts()") }
     @objc func showDataFolder(_ sender: Any?) { NSWorkspace.shared.open(supportDir) }
     @objc func openSyncSettings(_ sender: Any?) {
         webView.evaluateJavaScript("location.hash = '#/'; setTimeout(() => document.querySelector('[data-action=inbox-settings]')?.click(), 50);")
@@ -362,8 +363,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:))),
         ])
+        let helpMenu = submenu("Help", [
+            item("Keyboard Shortcuts", #selector(showShortcuts(_:)), "/", [.command], target: self),
+        ])
         NSApp.mainMenu = main
         NSApp.windowsMenu = windowMenu
+        NSApp.helpMenu = helpMenu
     }
 }
 
