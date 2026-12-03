@@ -37,6 +37,7 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 - **Card detail**: rename, Markdown description, multiple checklists with a progress bar, hide checked items, edit or delete items, comments (edit/delete) and an activity log.
 - **Undo**: ⌘Z undoes the last 100 changes on this Mac, including deleted cards, lists and boards; ⌘⇧Z redoes. A change that another Mac has since edited on the same board can't be undone.
 - **Dark mode**: follows the Mac's appearance, or pick one under **View → Appearance**.
+- **Export & import**: export a board from its **Board menu → Export…** as a Boards file (.json), a spreadsheet (.csv) or Markdown, or save every board at once with **Export all boards** on the home page. **Import…** on the home page reads a Boards file or a Trello board export (in Trello: board menu → Print, export and share → Export as JSON), with lists, cards, labels, checklists, due dates, covers and comments. Imports always become new boards, and ⌘Z undoes them.
 - **Board tools**: filters (keyword, labels, due status, starred), label manager, archived items (cards & lists), global search across all boards.
 
 ## Keyboard
@@ -58,6 +59,6 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 - `lib/sync.js`: board sync with the server; `lib/merge.js`: the three-way merge
 - `lib/remote.js`: connection settings and the server protocol; `lib/inbox.js`: the report inbox
 - `integrations/`: the server kit (`sync-server/` for Cloudflare and self-hosting, `google-sheets/`, `send-report.js` for apps)
-- `public/`: the app (`index.html`, `styles.css`, `app.js`, `icon.svg`)
+- `public/`: the app (`index.html`, `styles.css`, `app.js`, `transfer.js` for export & import, `icon.svg`)
 - `mac/main.swift`: the native Mac shell; `scripts/make-app.sh` builds `Boards.app`
 - `test/sync.test.mjs`: end-to-end sync test

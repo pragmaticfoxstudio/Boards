@@ -565,6 +565,8 @@ function homeHTML() {
     <nav class="home-nav">
       <button class="home-nav-item ${tab === 'boards' ? 'active' : ''}" data-action="home-tab" data-tab="boards">${icon('board', 16)} Boards</button>
       <button class="home-nav-item ${tab === 'starred' ? 'active' : ''}" data-action="home-tab" data-tab="starred">${icon('star', 16)} Starred</button>
+      <button class="home-nav-item" data-action="import-boards">${icon('restore', 16)} Import…</button>
+      <button class="home-nav-item" data-action="export-all">${icon('move', 16)} Export all boards</button>
       <button class="home-nav-item" data-action="inbox-settings">${icon('inbox', 16)} Sync & inbox <span class="inbox-dot ${inboxDotClass()}" style="margin-left:auto"></span></button>
       <div class="home-nav-sep"></div>
       <div class="home-nav-meta">Data is stored locally in<br>${esc(dataFile)}</div>
@@ -1329,6 +1331,7 @@ function popBoardMenu(anchor, board) {
       <li><button data-m="inbox">${icon('inbox')} Sync & inbox…</button></li>
       <li class="sep"></li>
       <li><button data-m="copy">${icon('copy')} Copy board</button></li>
+      <li><button data-m="export">${icon('move')} Export…</button></li>
       <li><button data-m="star">${icon('star', 16, board.starred ? 'filled' : '')} ${board.starred ? 'Unstar board' : 'Star board'}</button></li>
       <li class="sep"></li>
       <li><button data-m="delete" class="danger">${icon('trash')} Delete board…</button></li>
@@ -1373,6 +1376,15 @@ function popBoardMenu(anchor, board) {
         state.boards.push(nb);
         closePopover(); save(); go(`#/b/${nb.id}`);
       };
+    }));
+    on('export', () => api.push('Export board', b => {
+      b.innerHTML = `<p class="pop-text">Save “${esc(board.title)}” as a file.</p>
+        <ul class="pop-menu">
+          <li><button data-x="json">Boards file (.json)<small class="pop-sub">Everything, including archived items. Import it on any Mac.</small></button></li>
+          <li><button data-x="csv">Spreadsheet (.csv)<small class="pop-sub">One row per card, for Numbers or Excel.</small></button></li>
+          <li><button data-x="md">Markdown (.md)<small class="pop-sub">Lists, cards and checklists as readable notes.</small></button></li>
+        </ul>`;
+      b.querySelectorAll('[data-x]').forEach(btn => { btn.onclick = () => { closePopover(); exportBoard(board, btn.dataset.x); }; });
     }));
     on('star', () => { commit(() => { board.starred = !board.starred; }); api.refresh(); });
     on('delete', () => api.push('Delete board?', b => {
