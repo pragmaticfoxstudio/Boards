@@ -12,12 +12,16 @@
 
 import Cocoa
 @preconcurrency import WebKit
+import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     var window: NSWindow!
     var webView: WKWebView!
     var server: Process?
     var titleObservation: NSKeyValueObservation?
+    var dueCards: [DueCard] = []
+    var reminderMenu: NSMenu?
+    var pendingCardHash: String?
 
     let port = ProcessInfo.processInfo.environment["BOARDS_PORT"] ?? "4747"
     var baseURL: URL { URL(string: "http://127.0.0.1:\(port)/")! }
@@ -25,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         .appendingPathComponent("Library/Application Support/Boards")
 
     // MARK: - Lifecycle
+
+    // Set before launch finishes, so a click on a reminder that launched Boards is delivered.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyAppearance(UserDefaults.standard.string(forKey: "appearance") ?? "system")
@@ -154,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func buildWindow() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.userContentController.add(self, name: "reminders") // reminders.js
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -248,6 +258,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let hash = pendingCardHash { pendingCardHash = nil; openHash(hash) }
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { retryIfServerGone(error) }
@@ -323,6 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             .separator(),
             item("Show Data Folder", #selector(showDataFolder(_:)), target: self),
             item("Sync & Inbox…", #selector(openSyncSettings(_:)), ",", target: self),
+            remindersMenuItem(),
             .separator(),
             item("Hide Boards", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
@@ -369,6 +384,144 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.mainMenu = main
         NSApp.windowsMenu = windowMenu
         NSApp.helpMenu = helpMenu
+    }
+}
+
+// MARK: - Due-date reminders
+//
+// reminders.js sends the cards with upcoming due dates whenever they change;
+// each becomes a macOS notification at the chosen time before it is due.
+// Clicking a notification opens the card.
+
+struct DueCard: Decodable { let boardId, cardId, title, board, list, due: String }
+
+extension AppDelegate: WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    /// Minutes before the due time; -1 = off. Default: at the due time.
+    var reminderLead: Int {
+        get { UserDefaults.standard.object(forKey: "reminderLead") as? Int ?? 0 }
+        set { UserDefaults.standard.set(newValue, forKey: "reminderLead") }
+    }
+    static let reminderChoices: [(String, Int)] = [
+        ("Off", -1), ("At Due Time", 0), ("5 Minutes Before", 5), ("15 Minutes Before", 15),
+        ("1 Hour Before", 60), ("1 Day Before", 1440),
+    ]
+
+    func remindersMenuItem() -> NSMenuItem {
+        let menu = NSMenu(title: "Due Date Reminders")
+        for (title, minutes) in Self.reminderChoices {
+            let i = NSMenuItem(title: title, action: #selector(setReminderLead(_:)), keyEquivalent: "")
+            i.target = self
+            i.tag = minutes
+            i.state = minutes == reminderLead ? .on : .off
+            menu.addItem(i)
+        }
+        let item = NSMenuItem(title: "Due Date Reminders", action: nil, keyEquivalent: "")
+        item.submenu = menu
+        reminderMenu = menu
+        return item
+    }
+
+    @objc func setReminderLead(_ sender: NSMenuItem) {
+        reminderLead = sender.tag
+        reminderMenu?.items.forEach { $0.state = $0.tag == sender.tag ? .on : .off }
+        if sender.tag >= 0 { askForNotifications(explainIfDenied: true) }
+        scheduleReminders()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "reminders",
+              let data = try? JSONSerialization.data(withJSONObject: message.body),
+              let cards = try? JSONDecoder().decode([DueCard].self, from: data) else { return }
+        dueCards = cards
+        if !cards.isEmpty && reminderLead >= 0 { askForNotifications(explainIfDenied: false) }
+        scheduleReminders()
+    }
+
+    func askForNotifications(explainIfDenied: Bool) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    if granted { DispatchQueue.main.async { self.scheduleReminders() } }
+                }
+            case .denied where explainIfDenied:
+                DispatchQueue.main.async { self.explainNotificationsOff() }
+            default: break
+            }
+        }
+    }
+
+    func explainNotificationsOff() {
+        let alert = NSAlert()
+        alert.messageText = "Notifications are turned off for Boards"
+        alert.informativeText = "To get due-date reminders, allow notifications for Boards in System Settings → Notifications."
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Not Now")
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn,
+               let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
+    /// Replace every pending reminder with the current list. macOS keeps at most
+    /// 64 pending per app, so only the soonest 60 are scheduled; the list is
+    /// refreshed whenever a due date changes or the app starts.
+    func scheduleReminders() {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        let lead = reminderLead
+        guard lead >= 0 else { return }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let now = Date()
+        let upcoming = dueCards.compactMap { card -> (DueCard, Date, Date)? in
+            guard let due = iso.date(from: card.due) else { return nil }
+            let fire = due.addingTimeInterval(-Double(lead) * 60)
+            return fire > now.addingTimeInterval(1) ? (card, due, fire) : nil
+        }.sorted { $0.2 < $1.2 }.prefix(60)
+
+        let timeFmt = DateFormatter()
+        timeFmt.doesRelativeDateFormatting = true
+        timeFmt.dateStyle = .medium
+        timeFmt.timeStyle = .short
+        for (card, due, fire) in upcoming {
+            let content = UNMutableNotificationContent()
+            content.title = card.title
+            content.subtitle = "\(card.board) · \(card.list)"
+            content.body = lead == 0 ? "Due now" : "Due \(timeFmt.string(from: due))"
+            content.sound = .default
+            content.userInfo = ["hash": "#/b/\(card.boardId)/c/\(card.cardId)"]
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fire)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            center.add(UNNotificationRequest(identifier: "due-\(card.cardId)", content: content, trigger: trigger))
+        }
+    }
+
+    // Show reminders even while Boards is the frontmost app.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
+    }
+
+    // Clicking a reminder opens its card.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        defer { done() }
+        guard let hash = response.notification.request.content.userInfo["hash"] as? String else { return }
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            self.window?.makeKeyAndOrderFront(nil)
+            if self.webView?.url?.host == "127.0.0.1" && self.webView?.isLoading == false { self.openHash(hash) }
+            else { self.pendingCardHash = hash } // still starting up: open it once the page loads
+        }
+    }
+
+    func openHash(_ hash: String) {
+        guard hash.range(of: "^#/b/[A-Za-z0-9_-]+/c/[A-Za-z0-9_-]+$", options: .regularExpression) != nil else { return }
+        webView.evaluateJavaScript("location.hash = '\(hash)'")
     }
 }
 
