@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        applyAppearance(UserDefaults.standard.string(forKey: "appearance") ?? "system")
         buildMenu()
         buildWindow()
         connect()
@@ -232,6 +233,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func zoomIn(_ sender: Any?) { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
     @objc func zoomOut(_ sender: Any?) { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
     @objc func actualSize(_ sender: Any?) { webView.pageZoom = 1 }
+    // Undo/Redo go to the page first (board changes); while typing in a field
+    // the page declines and the text field's own undo runs instead.
+    @objc func undoAction(_ sender: Any?) { pageUndo("undo", fallback: Selector(("undo:")), sender) }
+    @objc func redoAction(_ sender: Any?) { pageUndo("redo", fallback: Selector(("redo:")), sender) }
+    func pageUndo(_ fn: String, fallback: Selector, _ sender: Any?) {
+        webView.evaluateJavaScript("window.boardsUndo ? window.boardsUndo('\(fn)') : false") { result, _ in
+            if (result as? Bool) != true { NSApp.sendAction(fallback, to: nil, from: sender) }
+        }
+    }
+
+    // View → Appearance. The page follows it through prefers-color-scheme.
+    var appearanceItems: [NSMenuItem] = []
+    func applyAppearance(_ mode: String) {
+        NSApp.appearance = mode == "light" ? NSAppearance(named: .aqua)
+            : mode == "dark" ? NSAppearance(named: .darkAqua) : nil
+        for i in appearanceItems { i.state = (i.representedObject as? String) == mode ? .on : .off }
+    }
+    @objc func setAppearance(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? String else { return }
+        UserDefaults.standard.set(mode, forKey: "appearance")
+        applyAppearance(mode)
+    }
+
     @objc func showDataFolder(_ sender: Any?) { NSWorkspace.shared.open(supportDir) }
     @objc func openSyncSettings(_ sender: Any?) {
         webView.evaluateJavaScript("location.hash = '#/'; setTimeout(() => document.querySelector('[data-action=inbox-settings]')?.click(), 50);")
@@ -269,15 +293,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item("Quit Boards", #selector(NSApplication.terminate(_:)), "q"),
         ])
         _ = submenu("Edit", [
-            item("Undo", Selector(("undo:")), "z"),
-            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            item("Undo", #selector(undoAction(_:)), "z", target: self),
+            item("Redo", #selector(redoAction(_:)), "z", [.command, .shift], target: self),
             .separator(),
             item("Cut", #selector(NSText.cut(_:)), "x"),
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
-        _ = submenu("View", [
+        let viewMenu = submenu("View", [
             item("Reload", #selector(reloadPage(_:)), "r", target: self),
             .separator(),
             item("Actual Size", #selector(actualSize(_:)), "0", target: self),
@@ -286,6 +310,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
+        appearanceItems = [("Use System Setting", "system"), ("Light", "light"), ("Dark", "dark")].map { title, mode in
+            let i = item(title, #selector(setAppearance(_:)), target: self)
+            i.representedObject = mode
+            return i
+        }
+        let appearance = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
+        appearance.submenu = NSMenu(title: "Appearance")
+        appearanceItems.forEach { appearance.submenu!.addItem($0) }
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(appearance)
+        applyAppearance(UserDefaults.standard.string(forKey: "appearance") ?? "system")
         let windowMenu = submenu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:))),

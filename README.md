@@ -35,6 +35,8 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 - **Lists**: add, rename (click the title), drag to reorder, copy, move to another board, sort, move or archive all cards, archive, delete.
 - **Cards**: add (Enter keeps the composer open), drag between lists, quick edit (hover → pencil), cover colors, star, due dates with a complete toggle and overdue/due-soon badges, labels (click a label on a card to show or hide names), move or copy across boards, archive & restore, delete.
 - **Card detail**: rename, Markdown description, multiple checklists with a progress bar, hide checked items, edit or delete items, comments (edit/delete) and an activity log.
+- **Undo**: ⌘Z undoes the last 100 changes on this Mac, including deleted cards, lists and boards; ⌘⇧Z redoes. A change that another Mac has since edited on the same board can't be undone.
+- **Dark mode**: follows the Mac's appearance, or pick one under **View → Appearance**.
 - **Board tools**: filters (keyword, labels, due status, starred), label manager, archived items (cards & lists), global search across all boards.
 
 ## Keyboard
@@ -46,6 +48,7 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 | `Esc` | Close popover / quick edit / card |
 | `Enter` | Save title, add card/list/item |
 | `⌘ Enter` | Save description or comment |
+| `⌘ Z` / `⌘ ⇧ Z` | Undo / redo board changes (including deletes) |
 | `⌘ ,` | Sync & inbox (in the app) |
 
 ## Files

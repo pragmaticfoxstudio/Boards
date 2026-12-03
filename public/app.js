@@ -224,6 +224,7 @@ async function load() {
     dataFile = j.dataFile || '';
     stateRev = j.rev || 0;
     state = normalize(j.state || seedState());
+    undoBaseline();
     if (!j.state) await flush();
   } catch (err) {
     document.getElementById('app').innerHTML = `<div style="padding:40px">Could not reach the Boards server. Is it running?<br><code>${esc(err.message)}</code></div>`;
@@ -238,6 +239,7 @@ function setSaveStatus(kind) {
   el.textContent = kind === 'saving' ? 'Saving…' : kind === 'saved' ? 'All changes saved' : kind === 'error' ? 'Not saved — retrying' : '';
 }
 function save() {
+  recordUndo();
   setSaveStatus('saving');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 250);
@@ -288,6 +290,7 @@ async function checkForRemoteChanges() {
       if (!uiIdle() || !s.state) return; // an edit started meanwhile; try again later
       state = normalize(s.state);
       stateRev = s.rev;
+      undoBaseline();
       render();
     } catch { /* server busy or restarting; try again next time */ } finally {
       remoteCheck = null;
@@ -306,6 +309,82 @@ document.addEventListener('mouseup', () => {
 function renderSoon() {
   if (mouseIsDown) pendingRender = true; else render();
 }
+
+// ---------------------------------------------------------------- undo / redo
+// Every save() compares each board with the last copy we know about and
+// records the boards that changed (before & after). Undo puts those boards back.
+// Changes that didn't come from the user here (synced from another Mac,
+// imported reports, "last viewed" times) only move the baseline.
+const UNDO_LIMIT = 100;
+const undoStack = [], redoStack = [];
+let undoBase = new Map();  // board id → JSON of the board as last seen
+let undoOrder = [];        // board ids in their last-seen order
+const boardKey = b => JSON.stringify({ ...b, lastViewed: undefined });
+function undoBaseline() {
+  undoBase = new Map(state.boards.map(b => [b.id, boardKey(b)]));
+  undoOrder = state.boards.map(b => b.id);
+}
+function recordUndo() {
+  if (!state) return;
+  const changes = [];
+  const seen = new Set();
+  state.boards.forEach((b, i) => {
+    seen.add(b.id);
+    const after = boardKey(b), before = undoBase.get(b.id) ?? null;
+    if (after !== before) changes.push({ id: b.id, before, after, beforeIndex: undoOrder.indexOf(b.id), afterIndex: i });
+  });
+  for (const [id, before] of undoBase) {
+    if (!seen.has(id)) changes.push({ id, before, after: null, beforeIndex: undoOrder.indexOf(id), afterIndex: -1 });
+  }
+  undoBaseline();
+  if (!changes.length) return;
+  undoStack.push(changes);
+  if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+  redoStack.length = 0;
+}
+/** Put boards back to one side of a recorded change. Returns false if they changed elsewhere since. */
+function applyUndo(changes, from, to, toIndex) {
+  const current = id => { const b = getBoard(id); return b ? boardKey(b) : null; };
+  if (changes.some(c => current(c.id) !== c[from])) return false;
+  for (const c of changes) {
+    const idx = state.boards.findIndex(b => b.id === c.id);
+    const lastViewed = idx >= 0 ? state.boards[idx].lastViewed : null;
+    if (idx >= 0) state.boards.splice(idx, 1);
+    if (c[to] === null) continue;
+    const board = normalize({ boards: [JSON.parse(c[to])] }).boards[0];
+    board.lastViewed = lastViewed ?? board.lastViewed ?? null;
+    const at = c[toIndex] < 0 ? state.boards.length : Math.min(c[toIndex], state.boards.length);
+    state.boards.splice(at, 0, board);
+  }
+  return true;
+}
+/** ⌘Z / ⌘⇧Z. Returns false when a text field has focus, so its own undo runs. */
+function undoRedo(kind) {
+  const a = document.activeElement;
+  if (a && (a.matches('input, textarea, select') || a.isContentEditable)) return false;
+  if (drag) return true;
+  if (pop) closePopover();
+  if (qe) closeQuickEdit(false);
+  recordUndo(); // capture anything not yet recorded
+  const [stack, other, from, to, toIndex] = kind === 'redo'
+    ? [redoStack, undoStack, 'before', 'after', 'afterIndex']
+    : [undoStack, redoStack, 'after', 'before', 'beforeIndex'];
+  const changes = stack.pop();
+  $$('#toast-root .toast').forEach(el => el.remove()); // one message at a time while undoing
+  if (!changes) { toast(kind === 'redo' ? 'Nothing to redo' : 'Nothing to undo'); return true; }
+  if (!applyUndo(changes, from, to, toIndex)) {
+    stack.length = 0;
+    toast(`Can’t ${kind}: the board was changed on another Mac since`);
+    return true;
+  }
+  other.push(changes);
+  undoBaseline();
+  save(); // records nothing: the baseline already matches
+  renderSoon();
+  toast(kind === 'redo' ? 'Redone' : 'Undone');
+  return true;
+}
+window.boardsUndo = kind => undoRedo(kind === 'redo' ? 'redo' : 'undo');
 
 /** Apply a mutation, persist and re-render. */
 function commit(fn) {
@@ -957,7 +1036,7 @@ function labelEditor(board, label, attachTo) {
       const del = body.querySelector('[data-f=delete]');
       if (del) del.onclick = () => {
         api.push('Delete label?', b2 => {
-          b2.innerHTML = `<p class="pop-text">This will remove this label from all cards. There is no undo.</p><button class="btn btn-danger btn-block">Delete</button>`;
+          b2.innerHTML = `<p class="pop-text">This will remove this label from all cards. You can undo this with ⌘Z.</p><button class="btn btn-danger btn-block">Delete</button>`;
           b2.querySelector('button').onclick = () => {
             commit(() => {
               board.labels = board.labels.filter(l => l.id !== label.id);
@@ -1204,7 +1283,7 @@ function popListMenu(anchor, board, list) {
       toast(`List “${list.title}” archived`, () => commit(() => { list.archived = false; }));
     });
     on('delete', () => api.push('Delete list?', b => {
-      b.innerHTML = `<p class="pop-text">All ${list.cards.length} card(s) in “${esc(list.title)}” will be permanently deleted. There is no undo.</p><button class="btn btn-danger btn-block">Delete list</button>`;
+      b.innerHTML = `<p class="pop-text">All ${list.cards.length} card(s) in “${esc(list.title)}” will be deleted. You can undo this with ⌘Z.</p><button class="btn btn-danger btn-block">Delete list</button>`;
       b.querySelector('button').onclick = () => { closePopover(); commit(() => { board.lists = board.lists.filter(l => l !== list); }); };
     }));
   }, { key: 'list-' + list.id });
@@ -1297,7 +1376,7 @@ function popBoardMenu(anchor, board) {
     }));
     on('star', () => { commit(() => { board.starred = !board.starred; }); api.refresh(); });
     on('delete', () => api.push('Delete board?', b => {
-      b.innerHTML = `<p class="pop-text">All lists, cards and actions on “${esc(board.title)}” will be permanently deleted. There is no undo.</p><button class="btn btn-danger btn-block">Delete</button>`;
+      b.innerHTML = `<p class="pop-text">All lists, cards and actions on “${esc(board.title)}” will be deleted. You can undo this with ⌘Z.</p><button class="btn btn-danger btn-block">Delete</button>`;
       b.querySelector('button').onclick = () => { closePopover(); state.boards = state.boards.filter(x => x !== board); save(); go('#/'); };
     }));
   }, { key: 'board-menu', width: 340 });
@@ -1566,7 +1645,7 @@ const actions = {
   'card-restore': () => { const c = modalCtx(); commit(() => { c.card.archived = false; logActivity(c.card, 'sent this card to the board'); }); },
   'card-delete': t => {
     const c = modalCtx();
-    confirmPop(t, 'Delete card?', 'All actions will be removed from the activity feed and you won’t be able to re-open the card. There is no undo.', 'Delete', () => {
+    confirmPop(t, 'Delete card?', 'The card and its activity will be deleted. You can undo this with ⌘Z.', 'Delete', () => {
       closeModal();
       commit(() => { const loc = cardLoc(c.board, c.card.id); loc.list.cards.splice(loc.index, 1); });
     });
@@ -1631,7 +1710,7 @@ const actions = {
   },
   'delete-comment': t => {
     const c = modalCtx();
-    confirmPop(t, 'Delete comment?', 'Deleting a comment is forever. There is no undo.', 'Delete comment', () => {
+    confirmPop(t, 'Delete comment?', 'The comment will be deleted. You can undo this with ⌘Z.', 'Delete comment', () => {
       commit(() => { c.card.activity = c.card.activity.filter(x => x.id !== t.dataset.commentId); });
     });
   },
@@ -1719,6 +1798,9 @@ document.addEventListener('focusout', e => {
 document.addEventListener('keydown', e => {
   const t = e.target;
   const typing = t.matches?.('input, textarea, select, [contenteditable]');
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y') && !typing) {
+    if (undoRedo(e.key === 'y' || e.shiftKey ? 'redo' : 'undo')) { e.preventDefault(); return; }
+  }
 
   if (t.classList?.contains('composer-input')) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addCardFromComposer(t.dataset.listId); }
@@ -2020,7 +2102,9 @@ function syncInbox({ force = false } = {}) {
       for (const b of state.boards) for (const l of b.lists) for (const c of l.cards) if (c.reportId) known.add(c.reportId);
       const fresh = reports.filter(r => r && r.id && !known.has(r.id));
       if (fresh.length) {
+        recordUndo(); // keep any pending user change separate from the import
         const boards = [...new Set(fresh.map(r => reportToCard(r)))];
+        undoBaseline();
         setSaveStatus('saving');
         if (!(await flush())) return 0; // not saved → don't acknowledge; we'll retry
         const n = created = fresh.length;
