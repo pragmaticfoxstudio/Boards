@@ -1,6 +1,6 @@
 {
   "name": "boards",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "A Trello-style kanban app for macOS. Runs locally; optional sync through your own server. Zero dependencies.",
   "main": "server.js",
