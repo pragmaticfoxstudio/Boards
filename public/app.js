@@ -1334,9 +1334,21 @@ function popFilter(anchor, board) {
   }, { key: 'filter', width: 320 });
 }
 
-function popBoardMenu(anchor, board) {
-  openPopover(anchor, 'Menu', (body, api) => {
-    body.innerHTML = `<ul class="pop-menu">
+function popBoardMenu(anchor, board, { context = false } = {}) {
+  openPopover(anchor, context ? board.title : 'Menu', (body, api) => {
+    // Right-clicking a board on the home page shows a shorter menu (contextmenu.js).
+    if (context) body.innerHTML = `<ul class="pop-menu">
+      <li><button data-m="open">${icon('board')} Open board</button></li>
+      <li><button data-m="star">${icon('star', 16, board.starred ? 'filled' : '')} ${board.starred ? 'Unstar board' : 'Star board'}</button></li>
+      <li class="sep"></li>
+      <li><button data-m="rename">${icon('pencil')} Rename…</button></li>
+      <li><button data-m="bg"><span class="pop-board-thumb" style="width:20px;height:20px;background:${esc(board.bg)}"></span> Change background…</button></li>
+      <li><button data-m="copy">${icon('copy')} Copy board…</button></li>
+      <li><button data-m="export">${icon('move')} Export…</button></li>
+      <li class="sep"></li>
+      <li><button data-m="delete" class="danger">${icon('trash')} Delete board…</button></li>
+    </ul>`;
+    else body.innerHTML = `<ul class="pop-menu">
       <li><button data-m="about">${icon('info')} About this board</button></li>
       <li><button data-m="bg"><span class="pop-board-thumb" style="width:20px;height:20px;background:${esc(board.bg)}"></span> Change background</button></li>
       <li><button data-m="labels">${icon('tag')} Labels</button></li>
@@ -1349,7 +1361,16 @@ function popBoardMenu(anchor, board) {
       <li class="sep"></li>
       <li><button data-m="delete" class="danger">${icon('trash')} Delete board…</button></li>
     </ul>`;
-    const on = (m, fn) => { body.querySelector(`[data-m=${m}]`).onclick = fn; };
+    const on = (m, fn) => { const el = body.querySelector(`[data-m=${m}]`); if (el) el.onclick = fn; };
+    on('open', () => { closePopover(); go(`#/b/${board.id}`); });
+    on('rename', () => api.push('Rename board', b => {
+      b.innerHTML = `<label class="field"><span>Title</span><input class="pop-input" maxlength="512" value="${esc(board.title)}"></label>
+        <div class="row"><button class="btn btn-primary">Save</button></div>`;
+      const inp = b.querySelector('input'); inp.focus(); inp.select();
+      const saveTitle = () => { const v = inp.value.trim(); if (v && v !== board.title) commit(() => { board.title = v; }); closePopover(); };
+      b.querySelector('button').onclick = saveTitle;
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveTitle(); } };
+    }));
     on('about', () => api.push('About this board', b => {
       const counts = board.lists.reduce((a, l) => { if (!l.archived) { a.lists++; a.cards += l.cards.filter(c => !c.archived).length; } return a; }, { lists: 0, cards: 0 });
       b.innerHTML = `<h4 class="pop-subtitle">Description</h4>

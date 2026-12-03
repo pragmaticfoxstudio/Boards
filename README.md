@@ -41,6 +41,7 @@ Environment overrides: `BOARDS_PORT` (default 4747), `BOARDS_DATA_DIR`.
 - **Attachments**: add files to a card with **Attachment**, by dropping them on a card (open or on the board), or by pasting an image into an open card. Attach links too. Open a file in its Mac app, download it or show it in Finder, and make an image the card's cover. Files stay on the Mac that added them (up to 200 MB each). Synced copies of the card on other Macs list them as "on another Mac". A Trello import brings attachments in as links.
 - **Due-date reminders**: Boards shows a Mac notification when a card is due. Pick the timing (off, at the due time, or 5 minutes to 1 day before) under **Boards → Due Date Reminders**. Click a reminder to open its card. Completed and archived cards don't remind, and macOS asks once for permission.
 - **Export & import**: export a board from its **Board menu → Export…** as a Boards file (.json), a spreadsheet (.csv) or Markdown, or save every board at once with **Export all boards** on the home page. **Import…** on the home page reads a Boards file or a Trello board export (in Trello: board menu → Print, export and share → Export as JSON), with lists, cards, labels, checklists, due dates, covers and comments. Imports always become new boards, and ⌘Z undoes them.
+- **Right-click menus**: right-click a board on the home page to open, star, rename, recolor, copy, export or delete it. Cards, list headers, the board background, attachments and links have their own menus. Text fields keep the usual Cut/Copy/Paste menu.
 - **Board tools**: filters (keyword, labels, due status, starred), label manager, archived items (cards & lists), global search across all boards.
 
 ## Keyboard
@@ -75,6 +76,6 @@ Press `?` (or **Help → Keyboard Shortcuts**, ⌘/) to see these in the app. Ca
 - `lib/attachments.js`: attachment files (upload, view, open, cleanup)
 - `lib/remote.js`: connection settings and the server protocol; `lib/inbox.js`: the report inbox
 - `integrations/`: the server kit (`sync-server/` for Cloudflare and self-hosting, `google-sheets/`, `send-report.js` for apps)
-- `public/`: the app (`index.html`, `styles.css`, `app.js`, `transfer.js` for export & import, `keys.js` for keyboard shortcuts, `reminders.js` for due-date reminders, `attachments.js` for attachments, `icon.svg`)
+- `public/`: the app (`index.html`, `styles.css`, `app.js`, `transfer.js` for export & import, `keys.js` for keyboard shortcuts, `reminders.js` for due-date reminders, `attachments.js` for attachments, `contextmenu.js` for right-click menus, `icon.svg`)
 - `mac/main.swift`: the native Mac shell; `scripts/make-app.sh` builds `Boards.app`
 - `test/sync.test.mjs`: end-to-end sync test
